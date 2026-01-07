@@ -1,0 +1,15 @@
+// Helper functions and utilities
+
+/// Calculate percentage with precision
+pub fn calculate_percentage(amount: u64, percentage: u64) -> Result<u64, String> {
+    use std::math;
+    
+    let result = math::mul(amount, percentage)?;
+    math::div(result, 100)
+}
+
+/// Validate address format
+pub fn is_valid_address(addr: String) -> bool {
+    // Basic validation - extend as needed
+    addr.len() > 0 && addr.len() <= 64
+}

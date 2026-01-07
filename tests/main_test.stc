@@ -1,0 +1,70 @@
+// Tests for Token contract
+
+#[test]
+fn test_initial_supply() {
+    let token = Token::new(
+        "Test Token".to_string(),
+        "TEST".to_string(),
+        1000000
+    );
+    
+    assert_eq!(token.total_supply, 1000000);
+    assert_eq!(token.balance_of(msg.sender()), 1000000);
+}
+
+#[test]
+fn test_transfer() {
+    let mut token = Token::new(
+        "Test Token".to_string(),
+        "TEST".to_string(),
+        1000000
+    );
+    
+    let recipient = "recipient_address".to_string();
+    let result = token.transfer(recipient.clone(), 100);
+    
+    assert!(result.is_ok());
+    assert_eq!(token.balance_of(recipient), 100);
+    assert_eq!(token.balance_of(msg.sender()), 999900);
+}
+
+#[test]
+fn test_transfer_insufficient_balance() {
+    let mut token = Token::new(
+        "Test Token".to_string(),
+        "TEST".to_string(),
+        100
+    );
+    
+    let recipient = "recipient_address".to_string();
+    let result = token.transfer(recipient, 200);
+    
+    assert!(result.is_err());
+}
+
+#[test]
+fn test_approve_and_transfer_from() {
+    let mut token = Token::new(
+        "Test Token".to_string(),
+        "TEST".to_string(),
+        1000000
+    );
+    
+    let spender = "spender_address".to_string();
+    let recipient = "recipient_address".to_string();
+    
+    // Approve
+    let approve_result = token.approve(spender.clone(), 500);
+    assert!(approve_result.is_ok());
+    assert_eq!(token.allowance(msg.sender(), spender.clone()), 500);
+    
+    // Transfer from
+    let transfer_result = token.transfer_from(
+        msg.sender(),
+        recipient.clone(),
+        300
+    );
+    assert!(transfer_result.is_ok());
+    assert_eq!(token.balance_of(recipient), 300);
+    assert_eq!(token.allowance(msg.sender(), spender), 200);
+}

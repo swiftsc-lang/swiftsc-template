@@ -1,0 +1,116 @@
+// Example ERC20-style Token Contract
+// This demonstrates SwiftSC best practices
+
+use std::collections::Map;
+use std::math;
+
+contract Token {
+    // State variables
+    name: String,
+    symbol: String,
+    decimals: u8,
+    total_supply: u64,
+    balances: Map<String, u64>,
+    allowances: Map<String, Map<String, u64>>,
+
+    // Constructor
+    pub fn new(name: String, symbol: String, initial_supply: u64) -> Self {
+        let mut balances = Map::new();
+        let sender = msg.sender();
+        balances.insert(sender.clone(), initial_supply);
+
+        Token {
+            name,
+            symbol,
+            decimals: 18,
+            total_supply: initial_supply,
+            balances,
+            allowances: Map::new(),
+        }
+    }
+
+    // View functions
+    pub fn balance_of(&self, account: String) -> u64 {
+        self.balances.get(account).unwrap_or(0)
+    }
+
+    pub fn allowance(&self, owner: String, spender: String) -> u64 {
+        self.allowances
+            .get(owner)
+            .and_then(|inner| inner.get(spender))
+            .unwrap_or(0)
+    }
+
+    // Transfer tokens
+    pub fn transfer(&mut self, to: String, amount: u64) -> Result<bool, String> {
+        let from = msg.sender();
+        self.transfer_internal(from, to, amount)?;
+        Ok(true)
+    }
+
+    // Approve spender
+    pub fn approve(&mut self, spender: String, amount: u64) -> Result<bool, String> {
+        let owner = msg.sender();
+        
+        if !self.allowances.contains_key(owner.clone()) {
+            self.allowances.insert(owner.clone(), Map::new());
+        }
+        
+        let mut owner_allowances = self.allowances.get(owner.clone()).unwrap();
+        owner_allowances.insert(spender, amount);
+        self.allowances.insert(owner, owner_allowances);
+        
+        Ok(true)
+    }
+
+    // Transfer from approved amount
+    pub fn transfer_from(
+        &mut self,
+        from: String,
+        to: String,
+        amount: u64
+    ) -> Result<bool, String> {
+        let spender = msg.sender();
+        
+        // Check allowance
+        let allowed = self.allowance(from.clone(), spender.clone());
+        if amount > allowed {
+            return Err("Insufficient allowance".to_string());
+        }
+        
+        // Update allowance using SafeMath
+        let new_allowance = math::sub(allowed, amount)?;
+        let mut owner_allowances = self.allowances.get(from.clone()).unwrap();
+        owner_allowances.insert(spender, new_allowance);
+        self.allowances.insert(from.clone(), owner_allowances);
+        
+        // Transfer
+        self.transfer_internal(from, to, amount)?;
+        Ok(true)
+    }
+
+    // Internal transfer with SafeMath
+    fn transfer_internal(
+        &mut self,
+        from: String,
+        to: String,
+        amount: u64
+    ) -> Result<(), String> {
+        let from_balance = self.balance_of(from.clone());
+        
+        if amount > from_balance {
+            return Err("Insufficient balance".to_string());
+        }
+        
+        // Use SafeMath to prevent overflow/underflow
+        let new_from_balance = math::sub(from_balance, amount)?;
+        let to_balance = self.balance_of(to.clone());
+        let new_to_balance = math::add(to_balance, amount)?;
+        
+        // Update balances
+        self.balances.insert(from, new_from_balance);
+        self.balances.insert(to, new_to_balance);
+        
+        Ok(())
+    }
+}

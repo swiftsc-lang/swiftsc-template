@@ -1,0 +1,12 @@
+[package]
+name = "my-contract"
+version = "0.1.0"
+authors = ["Your Name <you@example.com>"]
+
+[build]
+target = "wasm32-unknown-unknown"
+optimize = true
+
+[dependencies]
+# Add SwiftSC standard library dependencies here
+# Example: math = "1.0"
