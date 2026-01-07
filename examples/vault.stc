@@ -1,0 +1,118 @@
+// Secure Vault Contract Example
+// Demonstrates time-locked deposits and withdrawals
+
+use std::collections::Map;
+use std::math;
+
+contract Vault {
+    // State
+    owner: String,
+    balances: Map<String, u64>,
+    lock_times: Map<String, u64>,  // address -> unlock_timestamp
+    total_locked: u64,
+
+    // Constructor
+    pub fn new(owner: String) -> Self {
+        Vault {
+            owner,
+            balances: Map::new(),
+            lock_times: Map::new(),
+            total_locked: 0,
+        }
+    }
+
+    // Deposit funds with time lock
+    pub fn deposit(&mut self, amount: u64, lock_duration: u64) -> Result<bool, String> {
+        if amount == 0 {
+            return Err("Amount must be greater than zero".to_string());
+        }
+        
+        let depositor = msg.sender();
+        let current_balance = self.balances.get(depositor.clone()).unwrap_or(0);
+        
+        // Use SafeMath to prevent overflow
+        let new_balance = math::add(current_balance, amount)?;
+        self.balances.insert(depositor.clone(), new_balance);
+        
+        // Set lock time
+        let current_time = block.timestamp();
+        let unlock_time = math::add(current_time, lock_duration)?;
+        self.lock_times.insert(depositor, unlock_time);
+        
+        // Update total locked
+        self.total_locked = math::add(self.total_locked, amount)?;
+        
+        Ok(true)
+    }
+
+    // Withdraw funds (only after lock period)
+    pub fn withdraw(&mut self, amount: u64) -> Result<bool, String> {
+        let withdrawer = msg.sender();
+        
+        // Check balance
+        let balance = self.balances.get(withdrawer.clone())
+            .ok_or("No balance".to_string())?;
+        
+        if amount > balance {
+            return Err("Insufficient balance".to_string());
+        }
+        
+        // Check lock time
+        let unlock_time = self.lock_times.get(withdrawer.clone())
+            .ok_or("No lock time set".to_string())?;
+        
+        let current_time = block.timestamp();
+        if current_time < unlock_time {
+            return Err("Funds are still locked".to_string());
+        }
+        
+        // Update balance
+        let new_balance = math::sub(balance, amount)?;
+        self.balances.insert(withdrawer, new_balance);
+        
+        // Update total locked
+        self.total_locked = math::sub(self.total_locked, amount)?;
+        
+        Ok(true)
+    }
+
+    // Check balance
+    pub fn balance_of(&self, account: String) -> u64 {
+        self.balances.get(account).unwrap_or(0)
+    }
+
+    // Check unlock time
+    pub fn unlock_time_of(&self, account: String) -> Result<u64, String> {
+        self.lock_times.get(account)
+            .ok_or("No lock time set".to_string())
+    }
+
+    // Check if funds are unlocked
+    pub fn is_unlocked(&self, account: String) -> bool {
+        match self.lock_times.get(account) {
+            Some(unlock_time) => block.timestamp() >= unlock_time,
+            None => false,
+        }
+    }
+
+    // Emergency withdrawal (owner only)
+    pub fn emergency_withdraw(&mut self, account: String) -> Result<bool, String> {
+        if msg.sender() != self.owner {
+            return Err("Only owner can emergency withdraw".to_string());
+        }
+        
+        let balance = self.balances.get(account.clone())
+            .ok_or("No balance".to_string())?;
+        
+        self.balances.remove(account.clone());
+        self.lock_times.remove(account);
+        self.total_locked = math::sub(self.total_locked, balance)?;
+        
+        Ok(true)
+    }
+
+    // Get total locked value
+    pub fn get_total_locked(&self) -> u64 {
+        self.total_locked
+    }
+}

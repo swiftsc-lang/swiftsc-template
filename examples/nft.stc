@@ -1,0 +1,141 @@
+// NFT (Non-Fungible Token) Contract Example
+// Demonstrates unique token ownership and transfers
+
+use std::collections::Map;
+
+contract NFT {
+    // Contract state
+    name: String,
+    symbol: String,
+    total_supply: u64,
+    owners: Map<u64, String>,        // token_id -> owner
+    balances: Map<String, u64>,      // owner -> count
+    token_approvals: Map<u64, String>, // token_id -> approved_address
+    metadata: Map<u64, String>,      // token_id -> metadata_uri
+
+    // Constructor
+    pub fn new(name: String, symbol: String) -> Self {
+        NFT {
+            name,
+            symbol,
+            total_supply: 0,
+            owners: Map::new(),
+            balances: Map::new(),
+            token_approvals: Map::new(),
+            metadata: Map::new(),
+        }
+    }
+
+    // Mint a new NFT
+    pub fn mint(&mut self, to: String, metadata_uri: String) -> Result<u64, String> {
+        let token_id = self.total_supply + 1;
+        
+        // Set owner
+        self.owners.insert(token_id, to.clone());
+        
+        // Update balance
+        let current_balance = self.balances.get(to.clone()).unwrap_or(0);
+        self.balances.insert(to, current_balance + 1);
+        
+        // Set metadata
+        self.metadata.insert(token_id, metadata_uri);
+        
+        // Increment supply
+        self.total_supply = token_id;
+        
+        Ok(token_id)
+    }
+
+    // Get owner of a token
+    pub fn owner_of(&self, token_id: u64) -> Result<String, String> {
+        self.owners.get(token_id)
+            .ok_or("Token does not exist".to_string())
+    }
+
+    // Get balance of an address
+    pub fn balance_of(&self, owner: String) -> u64 {
+        self.balances.get(owner).unwrap_or(0)
+    }
+
+    // Transfer token
+    pub fn transfer_from(
+        &mut self,
+        from: String,
+        to: String,
+        token_id: u64
+    ) -> Result<bool, String> {
+        // Check ownership
+        let owner = self.owner_of(token_id)?;
+        if owner != from {
+            return Err("Not the owner".to_string());
+        }
+        
+        // Check authorization
+        let caller = msg.sender();
+        let is_owner = caller == from;
+        let is_approved = self.token_approvals.get(token_id)
+            .map(|addr| addr == caller)
+            .unwrap_or(false);
+        
+        if !is_owner && !is_approved {
+            return Err("Not authorized".to_string());
+        }
+        
+        // Update ownership
+        self.owners.insert(token_id, to.clone());
+        
+        // Update balances
+        let from_balance = self.balance_of(from.clone());
+        self.balances.insert(from, from_balance - 1);
+        
+        let to_balance = self.balance_of(to.clone());
+        self.balances.insert(to, to_balance + 1);
+        
+        // Clear approval
+        self.token_approvals.remove(token_id);
+        
+        Ok(true)
+    }
+
+    // Approve address to transfer token
+    pub fn approve(&mut self, to: String, token_id: u64) -> Result<bool, String> {
+        let owner = self.owner_of(token_id)?;
+        
+        if msg.sender() != owner {
+            return Err("Not the owner".to_string());
+        }
+        
+        self.token_approvals.insert(token_id, to);
+        Ok(true)
+    }
+
+    // Get token metadata URI
+    pub fn token_uri(&self, token_id: u64) -> Result<String, String> {
+        self.metadata.get(token_id)
+            .ok_or("Token does not exist".to_string())
+    }
+
+    // Burn (destroy) a token
+    pub fn burn(&mut self, token_id: u64) -> Result<bool, String> {
+        let owner = self.owner_of(token_id)?;
+        
+        if msg.sender() != owner {
+            return Err("Not the owner".to_string());
+        }
+        
+        // Remove ownership
+        self.owners.remove(token_id);
+        
+        // Update balance
+        let balance = self.balance_of(owner.clone());
+        self.balances.insert(owner, balance - 1);
+        
+        // Remove metadata
+        self.metadata.remove(token_id);
+        
+        // Remove approval
+        self.token_approvals.remove(token_id);
+        
+        Ok(true)
+    }
+}

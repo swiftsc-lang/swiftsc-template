@@ -1,0 +1,160 @@
+// Simple Governance Contract Example
+// Demonstrates voting and proposal mechanisms
+
+use std::collections::Map;
+
+struct Proposal {
+    id: u64,
+    description: String,
+    proposer: String,
+    votes_for: u64,
+    votes_against: u64,
+    deadline: u64,
+    executed: bool,
+}
+
+contract Governance {
+    // State
+    admin: String,
+    proposals: Map<u64, Proposal>,
+    votes: Map<u64, Map<String, bool>>, // proposal_id -> (voter -> has_voted)
+    voting_power: Map<String, u64>,
+    next_proposal_id: u64,
+    voting_period: u64,
+
+    // Constructor
+    pub fn new(admin: String, voting_period: u64) -> Self {
+        Governance {
+            admin,
+            proposals: Map::new(),
+            votes: Map::new(),
+            voting_power: Map::new(),
+            next_proposal_id: 1,
+            voting_period,
+        }
+    }
+
+    // Set voting power for an address
+    pub fn set_voting_power(&mut self, account: String, power: u64) -> Result<bool, String> {
+        if msg.sender() != self.admin {
+            return Err("Only admin can set voting power".to_string());
+        }
+        
+        self.voting_power.insert(account, power);
+        Ok(true)
+    }
+
+    // Create a new proposal
+    pub fn propose(&mut self, description: String) -> Result<u64, String> {
+        let proposer = msg.sender();
+        
+        // Check voting power
+        let power = self.voting_power.get(proposer.clone()).unwrap_or(0);
+        if power == 0 {
+            return Err("No voting power".to_string());
+        }
+        
+        let proposal_id = self.next_proposal_id;
+        let deadline = block.timestamp() + self.voting_period;
+        
+        let proposal = Proposal {
+            id: proposal_id,
+            description,
+            proposer,
+            votes_for: 0,
+            votes_against: 0,
+            deadline,
+            executed: false,
+        };
+        
+        self.proposals.insert(proposal_id, proposal);
+        self.votes.insert(proposal_id, Map::new());
+        self.next_proposal_id += 1;
+        
+        Ok(proposal_id)
+    }
+
+    // Vote on a proposal
+    pub fn vote(&mut self, proposal_id: u64, support: bool) -> Result<bool, String> {
+        let voter = msg.sender();
+        
+        // Check voting power
+        let power = self.voting_power.get(voter.clone()).unwrap_or(0);
+        if power == 0 {
+            return Err("No voting power".to_string());
+        }
+        
+        // Get proposal
+        let mut proposal = self.proposals.get(proposal_id)
+            .ok_or("Proposal does not exist".to_string())?;
+        
+        // Check deadline
+        if block.timestamp() > proposal.deadline {
+            return Err("Voting period has ended".to_string());
+        }
+        
+        // Check if already voted
+        let proposal_votes = self.votes.get(proposal_id).unwrap();
+        if proposal_votes.contains_key(voter.clone()) {
+            return Err("Already voted".to_string());
+        }
+        
+        // Record vote
+        let mut updated_votes = proposal_votes;
+        updated_votes.insert(voter, true);
+        self.votes.insert(proposal_id, updated_votes);
+        
+        // Update vote counts
+        if support {
+            proposal.votes_for += power;
+        } else {
+            proposal.votes_against += power;
+        }
+        
+        self.proposals.insert(proposal_id, proposal);
+        Ok(true)
+    }
+
+    // Execute a proposal (if passed)
+    pub fn execute(&mut self, proposal_id: u64) -> Result<bool, String> {
+        let mut proposal = self.proposals.get(proposal_id)
+            .ok_or("Proposal does not exist".to_string())?;
+        
+        // Check deadline passed
+        if block.timestamp() <= proposal.deadline {
+            return Err("Voting period not ended".to_string());
+        }
+        
+        // Check not already executed
+        if proposal.executed {
+            return Err("Already executed".to_string());
+        }
+        
+        // Check if passed
+        if proposal.votes_for <= proposal.votes_against {
+            return Err("Proposal did not pass".to_string());
+        }
+        
+        // Mark as executed
+        proposal.executed = true;
+        self.proposals.insert(proposal_id, proposal);
+        
+        // Execute proposal logic here
+        // (In a real contract, this would trigger actual changes)
+        
+        Ok(true)
+    }
+
+    // Get proposal details
+    pub fn get_proposal(&self, proposal_id: u64) -> Result<Proposal, String> {
+        self.proposals.get(proposal_id)
+            .ok_or("Proposal does not exist".to_string())
+    }
+
+    // Check if address has voted
+    pub fn has_voted(&self, proposal_id: u64, voter: String) -> bool {
+        self.votes.get(proposal_id)
+            .and_then(|votes| votes.get(voter))
+            .unwrap_or(false)
+    }
+}
